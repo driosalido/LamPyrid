@@ -9,6 +9,7 @@ from fastmcp.tools import Tool
 from lampyrid.tools.accounts import create_accounts_server
 from lampyrid.tools.budgets import create_budgets_server
 from lampyrid.tools.insights import create_insights_server
+from lampyrid.tools.rules import create_rules_server
 from lampyrid.tools.transactions import create_transactions_server
 
 
@@ -75,6 +76,26 @@ class TestToolAnnotations:
         _assert_mutating_tool(tools['create_budget'], 'Create Budget')
         _assert_mutating_tool(tools['set_budget_limit'], 'Set Budget Limit', idempotent=True)
         _assert_mutating_tool(tools['delete_budget_limit'], 'Delete Budget Limit', destructive=True)
+
+    @pytest.mark.asyncio
+    async def test_rules_tools_have_expected_annotations(self):
+        """Rule tools should distinguish previewing a rule from applying one.
+
+        test_rule changes nothing, so a client filtering on readOnlyHint must be
+        able to offer it; execute_rule can overwrite fields on many transactions
+        at once -- and delete_transaction is itself a valid rule action -- so it
+        is marked destructive.
+        """
+        server = create_rules_server(MagicMock())
+        tools = await _get_tools(server)
+
+        _assert_readonly_tool(tools['search_rules'], 'Search Rules')
+        _assert_readonly_tool(tools['get_rule'], 'Get Rule')
+        _assert_readonly_tool(tools['test_rule'], 'Test Rule')
+
+        _assert_mutating_tool(tools['create_rule'], 'Create Rule')
+        _assert_mutating_tool(tools['update_rule'], 'Update Rule')
+        _assert_mutating_tool(tools['execute_rule'], 'Execute Rule', destructive=True)
 
     @pytest.mark.asyncio
     async def test_insight_tools_have_readonly_annotations(self):

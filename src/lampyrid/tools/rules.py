@@ -21,7 +21,7 @@ from ..models.lampyrid_models import (
     UpdateRuleRequest,
 )
 from ..services.rules import RuleService
-from ._annotations import mutating_annotations
+from ._annotations import mutating_annotations, readonly_annotations
 
 
 def create_rules_server(client: FireflyClient) -> FastMCP:
@@ -38,7 +38,10 @@ def create_rules_server(client: FireflyClient) -> FastMCP:
 
     rules_mcp = FastMCP('rules')
 
-    @rules_mcp.tool(tags={'rules', 'search'})
+    @rules_mcp.tool(
+        tags={'rules', 'search'},
+        annotations=readonly_annotations('Search Rules'),
+    )
     async def search_rules(req: SearchRulesRequest) -> List[Rule]:
         """Search your rules using multiple filter criteria.
 
@@ -50,7 +53,10 @@ def create_rules_server(client: FireflyClient) -> FastMCP:
         """
         return await rule_service.search_rules(req)
 
-    @rules_mcp.tool(tags={'rules'})
+    @rules_mcp.tool(
+        tags={'rules'},
+        annotations=readonly_annotations('Get Rule'),
+    )
     async def get_rule(req: GetRuleRequest) -> Rule:
         """Retrieve a single rule by ID with all its triggers and actions.
 
@@ -76,7 +82,10 @@ def create_rules_server(client: FireflyClient) -> FastMCP:
         """
         return await rule_service.create_rule(req)
 
-    @rules_mcp.tool(tags={'rules', 'modify'})
+    @rules_mcp.tool(
+        tags={'rules', 'modify'},
+        annotations=mutating_annotations('Update Rule'),
+    )
     async def update_rule(req: UpdateRuleRequest) -> Rule:
         """Update an existing rule's configuration.
 
@@ -90,7 +99,10 @@ def create_rules_server(client: FireflyClient) -> FastMCP:
         """
         return await rule_service.update_rule(req)
 
-    @rules_mcp.tool(tags={'rules', 'test'})
+    @rules_mcp.tool(
+        tags={'rules', 'test'},
+        annotations=readonly_annotations('Test Rule'),
+    )
     async def test_rule(req: TestRuleRequest) -> RuleTestResult:
         """Preview which transactions a rule would match WITHOUT applying changes.
 
@@ -102,7 +114,10 @@ def create_rules_server(client: FireflyClient) -> FastMCP:
         """
         return await rule_service.test_rule(req)
 
-    @rules_mcp.tool(tags={'rules', 'execute'})
+    @rules_mcp.tool(
+        tags={'rules', 'execute'},
+        annotations=mutating_annotations('Execute Rule', destructive=True),
+    )
     async def execute_rule(req: ExecuteRuleRequest) -> RuleExecuteResult:
         """Execute a rule to apply changes to matching transactions.
 
