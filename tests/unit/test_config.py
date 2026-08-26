@@ -57,6 +57,37 @@ class TestSettings:
         assert settings.oauth_storage_encryption_key == 'encryption_key'
         assert settings.oauth_storage_path == Path('/custom/path')
 
+    def test_tool_modules_defaults_to_every_module(self):
+        """With TOOL_MODULES unset, no selection is made and all modules mount."""
+        with patch.dict(os.environ, {}, clear=True):
+            settings = Settings(
+                firefly_base_url='https://firefly.example.com',
+                firefly_token='token',
+            )
+
+        assert settings.tool_modules is None
+
+    def test_tool_modules_accepts_a_comma_separated_list(self):
+        """Environment variables are strings, so a comma-separated list must parse."""
+        with patch.dict(os.environ, {}, clear=True):
+            settings = Settings(
+                firefly_base_url='https://firefly.example.com',
+                firefly_token='token',
+                tool_modules='insights, rules',
+            )
+
+        assert settings.tool_modules == ['insights', 'rules']
+
+    def test_tool_modules_rejects_an_unknown_module(self):
+        """A typo must fail at startup, not silently drop a domain."""
+        with patch.dict(os.environ, {}, clear=True):
+            with pytest.raises(ValidationError, match='Unknown tool module'):
+                Settings(
+                    firefly_base_url='https://firefly.example.com',
+                    firefly_token='token',
+                    tool_modules='insights,nope',
+                )
+
     def test_google_oauth_validation_all_provided(self):
         """Test Google OAuth validation passes when all fields are provided."""
         settings = Settings(

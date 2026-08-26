@@ -97,7 +97,7 @@ def _initialize_server() -> FastMCP:
     configure_logging(level=settings.logging_level)
 
     # Compose all domain servers using static composition (mount)
-    compose_all_servers(server, client)
+    compose_all_servers(server, client, modules=settings.tool_modules)
 
     # Register custom HTTP routes
     register_custom_routes(server)

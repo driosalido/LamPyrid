@@ -1,10 +1,20 @@
 """Configuration settings for the LamPyrid application."""
 
 from pathlib import Path
-from typing import Literal, Optional, Self
+from typing import List, Literal, Optional, Self
 
-from pydantic import Field, HttpUrl, model_validator
+from pydantic import Field, HttpUrl, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ALL_TOOL_MODULES = (
+    'accounts',
+    'transactions',
+    'budgets',
+    'categories',
+    'tags',
+    'insights',
+    'rules',
+)
 
 
 class Settings(BaseSettings):
@@ -30,6 +40,17 @@ class Settings(BaseSettings):
     logging_level: Literal['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'] = Field(
         default='INFO',
         description='Logging level: DEBUG, INFO, WARNING, ERROR, CRITICAL',
+    )
+
+    # Tool Selection (Optional)
+    tool_modules: Optional[List[str]] = Field(
+        default=None,
+        description=(
+            'Comma-separated tool domains to expose (accounts, transactions, budgets, '
+            'categories, tags, insights, rules). Unset exposes all of them. Every tool '
+            'schema travels with each request, so a deployment that only reports on '
+            'spending has no reason to expose transaction writes.'
+        ),
     )
 
     # MCP Server Configuration (Optional - for transport settings)
@@ -82,6 +103,30 @@ class Settings(BaseSettings):
             'Path for persistent OAuth token storage (default: ~/.local/share/lampyrid/oauth)'
         ),
     )
+
+    @field_validator('tool_modules', mode='before')
+    @classmethod
+    def _split_tool_modules(cls, value: object) -> object:
+        """Accept a comma-separated string, as environment variables must be."""
+        if isinstance(value, str):
+            value = [part.strip() for part in value.split(',') if part.strip()]
+            if not value:
+                return None
+        return value
+
+    @field_validator('tool_modules')
+    @classmethod
+    def _validate_tool_modules(cls, value: Optional[List[str]]) -> Optional[List[str]]:
+        """Fail at startup on a typo rather than silently dropping a domain."""
+        if value is None:
+            return None
+        unknown = [name for name in value if name not in ALL_TOOL_MODULES]
+        if unknown:
+            raise ValueError(
+                f'Unknown tool module(s): {", ".join(sorted(unknown))}. '
+                f'Available: {", ".join(ALL_TOOL_MODULES)}'
+            )
+        return value
 
     @model_validator(mode='after')
     def validate_google_oauth_settings(self) -> Self:

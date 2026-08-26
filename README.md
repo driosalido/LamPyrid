@@ -105,6 +105,7 @@ docker compose up -d
 | `MCP_HOST` | `0.0.0.0` | Host binding for HTTP/SSE transports |
 | `MCP_PORT` | `3000` | Port binding for HTTP/SSE transports |
 | `LOGGING_LEVEL` | `INFO` | Logging verbosity: DEBUG/INFO/WARNING/ERROR/CRITICAL |
+| `TOOL_MODULES` | all | Comma-separated tool domains to expose: `accounts`, `transactions`, `budgets`, `categories`, `tags`, `insights`, `rules` |
 
 ### Authentication (Optional)
 
@@ -193,6 +194,20 @@ If you encounter permission errors with OAuth storage, set the correct ownership
 mkdir -p ./data/oauth
 sudo chown -R 65532:65532 ./data/oauth
 ```
+
+### Limiting the exposed tools
+
+Every tool schema travels with each request, and a client picks worse the more
+near-identical tools it is offered. `TOOL_MODULES` mounts only the domains you
+need:
+
+```bash
+TOOL_MODULES=insights,categories,tags   # reporting only -- 8 tools, none of them writes
+TOOL_MODULES=insights,rules             # rule-based categorising -- 10 tools
+                                        # unset -- all 36 tools
+```
+
+An unknown domain name fails at startup rather than silently dropping a domain.
 
 ## Development
 
