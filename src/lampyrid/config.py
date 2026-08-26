@@ -13,6 +13,7 @@ ALL_TOOL_MODULES = (
     'categories',
     'tags',
     'insights',
+    'piggy_banks',
     'rules',
 )
 
@@ -47,7 +48,8 @@ class Settings(BaseSettings):
         default=None,
         description=(
             'Comma-separated tool domains to expose (accounts, transactions, budgets, '
-            'categories, tags, insights, rules). Unset exposes all of them. Every tool '
+            'categories, tags, insights, piggy_banks, rules). Unset exposes all of them. '
+            'Every tool '
             'schema travels with each request, so a deployment that only reports on '
             'spending has no reason to expose transaction writes.'
         ),

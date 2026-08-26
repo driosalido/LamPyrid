@@ -11,6 +11,7 @@ from .firefly_models import (
     BudgetLimitRead,
     BudgetRead,
     CategoryRead,
+    PiggyBankRead,
     RuleActionKeyword,
     RuleRead,
     RuleTriggerKeyword,
@@ -1435,6 +1436,80 @@ class GetRuleRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
     id: str = Field(..., description='Unique identifier of the rule to retrieve')
+
+
+class PiggyBank(BaseModel):
+    """Simplified piggy bank model for MCP responses.
+
+    A piggy bank earmarks part of an asset account's balance for a goal. The money
+    never moves: the balance stays in the account and the piggy bank records how
+    much of it is already spoken for.
+    """
+
+    id: str = Field(..., description='Unique identifier for the piggy bank', examples=['1'])
+    name: str = Field(..., description='Display name of the goal', examples=['University fund'])
+    target_amount: Optional[float] = Field(
+        None, description='Amount the goal aims to reach', examples=[3000.0]
+    )
+    current_amount: Optional[float] = Field(
+        None, description='Amount earmarked so far across all linked accounts', examples=[250.0]
+    )
+    percentage: Optional[int] = Field(
+        None, description='Progress towards the target, as computed by Firefly III', examples=[8]
+    )
+    left_to_save: Optional[float] = Field(
+        None, description='Amount still missing to reach the target', examples=[2750.0]
+    )
+    save_per_month: Optional[float] = Field(
+        None,
+        description=(
+            'Amount to set aside per month to reach the target by target_date, '
+            'as computed by Firefly III. Absent when the goal has no target date.'
+        ),
+        examples=[550.0],
+    )
+    currency_code: Optional[str] = Field(None, description='Currency code', examples=['EUR'])
+    start_date: Optional[date] = Field(None, description='Date the goal started')
+    target_date: Optional[date] = Field(None, description='Date the goal should be reached by')
+    active: Optional[bool] = Field(None, description='Whether the goal is still active')
+    accounts: List[str] = Field(
+        default_factory=list,
+        description='Names of the accounts whose balance this goal earmarks',
+        examples=[['BBVA current']],
+    )
+    notes: Optional[str] = Field(None, description='Optional notes about this goal')
+
+    @classmethod
+    def from_piggy_bank_read(cls, piggy_read: 'PiggyBankRead') -> 'PiggyBank':
+        """Create a PiggyBank instance from a Firefly PiggyBankRead object."""
+        attrs = piggy_read.attributes
+
+        def _num(value: object) -> Optional[float]:
+            return None if value is None else float(value)
+
+        return cls(
+            id=piggy_read.id,
+            name=attrs.name,
+            target_amount=_num(attrs.target_amount),
+            current_amount=_num(attrs.current_amount),
+            percentage=attrs.percentage,
+            left_to_save=_num(attrs.left_to_save),
+            save_per_month=_num(attrs.save_per_month),
+            currency_code=attrs.currency_code,
+            start_date=attrs.start_date,
+            target_date=attrs.target_date,
+            active=attrs.active,
+            accounts=[a.name for a in (attrs.accounts or []) if a.name],
+            notes=attrs.notes,
+        )
+
+
+class GetPiggyBankRequest(BaseModel):
+    """Request model for retrieving a single piggy bank."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    piggy_bank_id: str = Field(..., description='Unique identifier of the piggy bank')
 
 
 class CreateRuleRequest(BaseModel):

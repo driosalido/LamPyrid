@@ -9,6 +9,7 @@ from .accounts import AccountService
 from .budgets import BudgetService
 from .categories import CategoryService
 from .insights import InsightService
+from .piggy_banks import PiggyBankService
 from .tags import TagService
 from .transactions import TransactionService
 
@@ -17,6 +18,7 @@ __all__ = [
     'BudgetService',
     'CategoryService',
     'InsightService',
+    'PiggyBankService',
     'TagService',
     'TransactionService',
 ]

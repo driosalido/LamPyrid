@@ -26,6 +26,8 @@ from ..models.firefly_models import (
     InsightGroup,
     InsightTotal,
     InsightTransfer,
+    PiggyBankArray,
+    PiggyBankSingle,
     RuleArray,
     RuleSingle,
     RuleStore,
@@ -568,6 +570,20 @@ class FireflyClient:
     # =========================================================================
     # Rule Management Methods
     # =========================================================================
+
+    async def get_piggy_banks(self, page: int = 1) -> PiggyBankArray:
+        """List piggy banks with pagination."""
+        r = await self._client.get('piggy-banks', params={'page': page})
+        self._handle_api_error(r)
+        r.raise_for_status()
+        return PiggyBankArray.model_validate(r.json())
+
+    async def get_piggy_bank(self, piggy_bank_id: str) -> PiggyBankSingle:
+        """Get a single piggy bank by ID."""
+        r = await self._client.get(f'piggy-banks/{piggy_bank_id}')
+        self._handle_api_error(r)
+        r.raise_for_status()
+        return PiggyBankSingle.model_validate(r.json())
 
     async def get_rules(self, page: int = 1) -> RuleArray:
         """Get all rules with pagination."""

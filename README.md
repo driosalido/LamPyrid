@@ -105,7 +105,7 @@ docker compose up -d
 | `MCP_HOST` | `0.0.0.0` | Host binding for HTTP/SSE transports |
 | `MCP_PORT` | `3000` | Port binding for HTTP/SSE transports |
 | `LOGGING_LEVEL` | `INFO` | Logging verbosity: DEBUG/INFO/WARNING/ERROR/CRITICAL |
-| `TOOL_MODULES` | all | Comma-separated tool domains to expose: `accounts`, `transactions`, `budgets`, `categories`, `tags`, `insights`, `rules` |
+| `TOOL_MODULES` | all | Comma-separated tool domains to expose: `accounts`, `transactions`, `budgets`, `categories`, `tags`, `insights`, `piggy_banks`, `rules` |
 
 ### Authentication (Optional)
 
@@ -204,7 +204,8 @@ need:
 ```bash
 TOOL_MODULES=insights,categories,tags   # reporting only -- 8 tools, none of them writes
 TOOL_MODULES=insights,rules             # rule-based categorising -- 10 tools
-                                        # unset -- all 36 tools
+TOOL_MODULES=insights,piggy_banks       # reporting plus savings goals -- 6 tools
+                                        # unset -- all 38 tools
 ```
 
 An unknown domain name fails at startup rather than silently dropping a domain.

@@ -9,6 +9,7 @@ from fastmcp.tools import Tool
 from lampyrid.tools.accounts import create_accounts_server
 from lampyrid.tools.budgets import create_budgets_server
 from lampyrid.tools.insights import create_insights_server
+from lampyrid.tools.piggy_banks import create_piggy_banks_server
 from lampyrid.tools.rules import create_rules_server
 from lampyrid.tools.transactions import create_transactions_server
 
@@ -76,6 +77,16 @@ class TestToolAnnotations:
         _assert_mutating_tool(tools['create_budget'], 'Create Budget')
         _assert_mutating_tool(tools['set_budget_limit'], 'Set Budget Limit', idempotent=True)
         _assert_mutating_tool(tools['delete_budget_limit'], 'Delete Budget Limit', destructive=True)
+
+    @pytest.mark.asyncio
+    async def test_piggy_bank_tools_have_readonly_annotations(self):
+        """Piggy bank tools only read; Firefly III's write shape is version-dependent."""
+        server = create_piggy_banks_server(MagicMock())
+        tools = await _get_tools(server)
+
+        assert set(tools) == {'list_piggy_banks', 'get_piggy_bank'}
+        _assert_readonly_tool(tools['list_piggy_banks'], 'List Piggy Banks')
+        _assert_readonly_tool(tools['get_piggy_bank'], 'Get Piggy Bank')
 
     @pytest.mark.asyncio
     async def test_rules_tools_have_expected_annotations(self):

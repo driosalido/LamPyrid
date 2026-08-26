@@ -54,5 +54,6 @@ class TestToolModuleSelection:
             'categories',
             'tags',
             'insights',
+            'piggy_banks',
             'rules',
         )

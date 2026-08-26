@@ -14,6 +14,7 @@ from .accounts import create_accounts_server
 from .budgets import create_budgets_server
 from .categories import create_categories_server
 from .insights import create_insights_server
+from .piggy_banks import create_piggy_banks_server
 from .rules import create_rules_server
 from .tags import create_tags_server
 from .transactions import create_transactions_server
@@ -28,6 +29,7 @@ _MODULE_FACTORIES = {
     'categories': create_categories_server,
     'tags': create_tags_server,
     'insights': create_insights_server,
+    'piggy_banks': create_piggy_banks_server,
     'rules': create_rules_server,
 }
 
