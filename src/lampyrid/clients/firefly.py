@@ -28,6 +28,7 @@ from ..models.firefly_models import (
     InsightTransfer,
     RuleArray,
     RuleSingle,
+    RuleStore,
     RuleUpdate,
     TagArray,
     TagSingle,
@@ -579,6 +580,14 @@ class FireflyClient:
         """Get a single rule by ID."""
         r = await self._client.get(f'rules/{rule_id}')
         self._handle_api_error(r)
+        r.raise_for_status()
+        return RuleSingle.model_validate(r.json())
+
+    async def create_rule(self, rule_store: RuleStore) -> RuleSingle:
+        """Create a new rule."""
+        payload = self._serialize_model(rule_store, exclude_unset=True)
+        r = await self._client.post('rules', json=payload)
+        self._handle_api_error(r, payload)
         r.raise_for_status()
         return RuleSingle.model_validate(r.json())
 

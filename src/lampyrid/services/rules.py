@@ -12,11 +12,16 @@ from pydantic import ValidationError
 from ..clients.firefly import FireflyClient
 from ..models.firefly_models import (
     AccountTypeFilter,
+    RuleActionStore,
     RuleActionUpdate,
+    RuleStore,
+    RuleTriggerStore,
+    RuleTriggerType,
     RuleTriggerUpdate,
     RuleUpdate,
 )
 from ..models.lampyrid_models import (
+    CreateRuleRequest,
     ExecuteRuleRequest,
     GetRuleRequest,
     Rule,
@@ -143,6 +148,44 @@ class RuleService:
 
         """
         rule_single = await self._client.get_rule(req.id)
+        return Rule.from_rule_read(rule_single.data)
+
+    async def create_rule(self, req: CreateRuleRequest) -> Rule:
+        """Create a new rule.
+
+        Args:
+            req: Request describing the rule, its triggers and its actions
+
+        Returns:
+            The created rule
+
+        Raises:
+            ValueError: If trigger/action dicts have invalid formats
+
+        """
+        try:
+            triggers = [RuleTriggerStore(**t) for t in req.triggers]
+        except ValidationError as e:
+            raise ValueError(f'Invalid trigger format: {e}')
+
+        try:
+            actions = [RuleActionStore(**a) for a in req.actions]
+        except ValidationError as e:
+            raise ValueError(f'Invalid action format: {e}')
+
+        rule_store = RuleStore(
+            title=req.title,
+            description=req.description,
+            rule_group_id=req.rule_group_id,
+            trigger=RuleTriggerType(req.trigger),
+            active=req.active,
+            strict=req.strict,
+            stop_processing=req.stop_processing,
+            triggers=triggers,
+            actions=actions,
+        )
+
+        rule_single = await self._client.create_rule(rule_store)
         return Rule.from_rule_read(rule_single.data)
 
     async def update_rule(self, req: UpdateRuleRequest) -> Rule:

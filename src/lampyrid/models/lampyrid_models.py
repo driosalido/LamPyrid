@@ -1437,6 +1437,51 @@ class GetRuleRequest(BaseModel):
     id: str = Field(..., description='Unique identifier of the rule to retrieve')
 
 
+class CreateRuleRequest(BaseModel):
+    """Request model for creating a rule."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    title: str = Field(..., description='Title for the new rule')
+    rule_group_id: str = Field(
+        ..., description='Rule group ID the rule belongs to (from list_rule_groups)'
+    )
+    description: Optional[str] = Field(None, description='Description for the new rule')
+    trigger: str = Field(
+        'store-journal',
+        description=(
+            'When the rule fires: store-journal (on new transactions) or '
+            'update-journal (on updated transactions).'
+        ),
+    )
+    active: bool = Field(True, description='Whether the rule is active')
+    strict: bool = Field(
+        True,
+        description='If True, ALL triggers must match. If False, any trigger can match.',
+    )
+    stop_processing: bool = Field(
+        False, description='Whether to stop processing other rules after this one'
+    )
+    triggers: List[dict[str, Any]] = Field(
+        ...,
+        min_length=1,
+        description=(
+            'Array of trigger objects. Each object should have: '
+            'type (required), value (required), active (optional), '
+            'order (optional), stop_processing (optional).'
+        ),
+    )
+    actions: List[dict[str, Any]] = Field(
+        ...,
+        min_length=1,
+        description=(
+            'Array of action objects. Each object should have: '
+            'type (required), value (required), active (optional), '
+            'order (optional), stop_processing (optional).'
+        ),
+    )
+
+
 class UpdateRuleRequest(BaseModel):
     """Request model for updating a rule."""
 

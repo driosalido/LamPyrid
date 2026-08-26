@@ -29,6 +29,7 @@ from lampyrid.models.firefly_models import (
     Rule as RuleAttrs,
 )
 from lampyrid.models.lampyrid_models import (
+    CreateRuleRequest,
     ExecuteRuleRequest,
     GetRuleRequest,
     SearchRulesRequest,
@@ -664,6 +665,44 @@ class TestRuleService:
         mock_client.trigger_rule.assert_awaited_once_with(
             '42', date(2024, 1, 1), date(2024, 12, 31), ['4', '6']
         )
+
+    @pytest.mark.asyncio
+    async def test_create_rule_builds_store_payload(self, service, mock_client):
+        """create_rule must translate the request into a RuleStore for the client."""
+        mock_client.create_rule.return_value = RuleSingle(
+            data=_make_rule_read('7', 'Groceries to category')
+        )
+
+        req = CreateRuleRequest(
+            title='Groceries to category',
+            rule_group_id='1',
+            triggers=[{'type': 'description_contains', 'value': 'Groceries'}],
+            actions=[{'type': 'set_category', 'value': 'Food'}],
+        )
+        result = await service.create_rule(req)
+
+        assert result.id == '7'
+        assert result.title == 'Groceries to category'
+        mock_client.create_rule.assert_awaited_once()
+        store = mock_client.create_rule.await_args.args[0]
+        assert store.title == 'Groceries to category'
+        assert store.rule_group_id == '1'
+        assert [(t.type.value, t.value) for t in store.triggers] == [
+            ('description_contains', 'Groceries')
+        ]
+        assert [(a.type.value, a.value) for a in store.actions] == [('set_category', 'Food')]
+
+    @pytest.mark.asyncio
+    async def test_create_rule_rejects_malformed_trigger(self, service, mock_client):
+        """A trigger the Firefly III schema rejects must surface as ValueError."""
+        req = CreateRuleRequest(
+            title='Broken',
+            rule_group_id='1',
+            triggers=[{'type': 'not_a_real_trigger', 'value': 'x'}],
+            actions=[{'type': 'set_category', 'value': 'Food'}],
+        )
+        with pytest.raises(ValueError, match='Invalid trigger format'):
+            await service.create_rule(req)
 
     @pytest.mark.asyncio
     async def test_search_rules_no_criteria(self):

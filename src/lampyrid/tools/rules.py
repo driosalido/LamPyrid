@@ -1,7 +1,7 @@
 """Rule Management MCP Tools.
 
 This module provides MCP tools for managing Firefly III rules including
-searching, retrieving, updating, testing (preview), and executing rules.
+searching, retrieving, creating, updating, testing (preview), and executing rules.
 """
 
 from typing import List
@@ -10,6 +10,7 @@ from fastmcp import FastMCP
 
 from ..clients.firefly import FireflyClient
 from ..models.lampyrid_models import (
+    CreateRuleRequest,
     ExecuteRuleRequest,
     GetRuleRequest,
     Rule,
@@ -20,6 +21,7 @@ from ..models.lampyrid_models import (
     UpdateRuleRequest,
 )
 from ..services.rules import RuleService
+from ._annotations import mutating_annotations
 
 
 def create_rules_server(client: FireflyClient) -> FastMCP:
@@ -56,6 +58,23 @@ def create_rules_server(client: FireflyClient) -> FastMCP:
         and actions (what to do when the rule matches).
         """
         return await rule_service.get_rule(req)
+
+    @rules_mcp.tool(
+        tags={'rules', 'create'},
+        annotations=mutating_annotations('Create Rule'),
+    )
+    async def create_rule(req: CreateRuleRequest) -> Rule:
+        """Create a rule that applies changes to matching transactions automatically.
+
+        Prefer this over editing transactions one by one: a rule is visible in the
+        Firefly III interface, can be re-applied to transactions imported later, and
+        keeps working without an assistant in the loop.
+
+        Requires an existing rule group -- pass its ID as rule_group_id.
+
+        After creating a rule, preview it with test_rule before running execute_rule.
+        """
+        return await rule_service.create_rule(req)
 
     @rules_mcp.tool(tags={'rules', 'modify'})
     async def update_rule(req: UpdateRuleRequest) -> Rule:
