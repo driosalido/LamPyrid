@@ -11,6 +11,7 @@ from fastmcp import FastMCP
 from ..clients.firefly import FireflyClient
 from ..config import ALL_TOOL_MODULES
 from .accounts import create_accounts_server
+from .bills import create_bills_server
 from .budgets import create_budgets_server
 from .categories import create_categories_server
 from .insights import create_insights_server
@@ -25,6 +26,7 @@ __all__ = ['ALL_TOOL_MODULES', 'compose_all_servers']
 _MODULE_FACTORIES = {
     'accounts': create_accounts_server,
     'transactions': create_transactions_server,
+    'bills': create_bills_server,
     'budgets': create_budgets_server,
     'categories': create_categories_server,
     'tags': create_tags_server,

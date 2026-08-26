@@ -7,6 +7,7 @@ from fastmcp import FastMCP
 from fastmcp.tools import Tool
 
 from lampyrid.tools.accounts import create_accounts_server
+from lampyrid.tools.bills import create_bills_server
 from lampyrid.tools.budgets import create_budgets_server
 from lampyrid.tools.insights import create_insights_server
 from lampyrid.tools.piggy_banks import create_piggy_banks_server
@@ -77,6 +78,16 @@ class TestToolAnnotations:
         _assert_mutating_tool(tools['create_budget'], 'Create Budget')
         _assert_mutating_tool(tools['set_budget_limit'], 'Set Budget Limit', idempotent=True)
         _assert_mutating_tool(tools['delete_budget_limit'], 'Delete Budget Limit', destructive=True)
+
+    @pytest.mark.asyncio
+    async def test_bill_tools_have_expected_annotations(self):
+        """Bill tools separate reporting on subscriptions from defining one."""
+        server = create_bills_server(MagicMock())
+        tools = await _get_tools(server)
+
+        _assert_readonly_tool(tools['list_bills'], 'List Bills')
+        _assert_readonly_tool(tools['get_bill'], 'Get Bill')
+        _assert_mutating_tool(tools['create_bill'], 'Create Bill')
 
     @pytest.mark.asyncio
     async def test_piggy_bank_tools_have_readonly_annotations(self):

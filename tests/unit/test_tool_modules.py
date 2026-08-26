@@ -50,6 +50,7 @@ class TestToolModuleSelection:
         assert ALL_TOOL_MODULES == (
             'accounts',
             'transactions',
+            'bills',
             'budgets',
             'categories',
             'tags',

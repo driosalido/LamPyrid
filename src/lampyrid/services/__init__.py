@@ -6,6 +6,7 @@ domain-specific business logic, aggregations, and multi-call operations.
 """
 
 from .accounts import AccountService
+from .bills import BillService
 from .budgets import BudgetService
 from .categories import CategoryService
 from .insights import InsightService
@@ -15,6 +16,7 @@ from .transactions import TransactionService
 
 __all__ = [
     'AccountService',
+    'BillService',
     'BudgetService',
     'CategoryService',
     'InsightService',

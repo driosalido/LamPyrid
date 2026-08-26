@@ -9,6 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 ALL_TOOL_MODULES = (
     'accounts',
     'transactions',
+    'bills',
     'budgets',
     'categories',
     'tags',
@@ -47,7 +48,7 @@ class Settings(BaseSettings):
     tool_modules: Optional[List[str]] = Field(
         default=None,
         description=(
-            'Comma-separated tool domains to expose (accounts, transactions, budgets, '
+            'Comma-separated tool domains to expose (accounts, transactions, bills, budgets, '
             'categories, tags, insights, piggy_banks, rules). Unset exposes all of them. '
             'Every tool '
             'schema travels with each request, so a deployment that only reports on '

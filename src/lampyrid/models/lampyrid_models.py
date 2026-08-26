@@ -1,6 +1,7 @@
 """Simplified models for MCP tool interfaces with budget support."""
 
 from datetime import date, datetime, timezone
+from datetime import date as date_type
 from typing import Any, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -8,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .firefly_models import (
     AccountRead,
     AccountTypeFilter,
+    BillRead,
     BudgetLimitRead,
     BudgetRead,
     CategoryRead,
@@ -1436,6 +1438,189 @@ class GetRuleRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
     id: str = Field(..., description='Unique identifier of the rule to retrieve')
+
+
+class BillPayment(BaseModel):
+    """A payment actually matched against a bill."""
+
+    paid_on: Optional[date] = Field(None, description='Date the payment was made')
+    amount: Optional[float] = Field(None, description='Amount paid', examples=[650.0])
+    transaction_group_id: Optional[str] = Field(
+        None, description='Transaction this payment corresponds to'
+    )
+
+
+class Bill(BaseModel):
+    """Simplified bill model for MCP responses.
+
+    A bill -- shown as a subscription in the Firefly III interface -- is a recurring
+    payment you expect. It creates no transactions of its own: real transactions are
+    matched against it, which is what makes "still unpaid this month" answerable.
+    """
+
+    id: str = Field(..., description='Unique identifier for the bill', examples=['1'])
+    name: str = Field(..., description='Display name of the bill', examples=['Mortgage'])
+    amount_min: Optional[float] = Field(
+        None, description='Lower bound of the expected amount', examples=[640.0]
+    )
+    amount_max: Optional[float] = Field(
+        None, description='Upper bound of the expected amount', examples=[660.0]
+    )
+    amount_avg: Optional[float] = Field(
+        None, description='Average of the amounts actually paid', examples=[650.0]
+    )
+    currency_code: Optional[str] = Field(None, description='Currency code', examples=['EUR'])
+    repeat_freq: Optional[str] = Field(
+        None,
+        description='How often the payment repeats (weekly, monthly, quarterly, yearly...)',
+        examples=['monthly'],
+    )
+    skip: Optional[int] = Field(
+        None,
+        description='Periods skipped between payments; 0 means every period',
+        examples=[0],
+    )
+    active: Optional[bool] = Field(None, description='Whether the bill is still expected')
+    expected_dates: List[date] = Field(
+        default_factory=list,
+        description='Dates a payment is expected inside the requested range',
+    )
+    paid: List[BillPayment] = Field(
+        default_factory=list,
+        description=(
+            'Payments actually matched inside the requested range, with the amount '
+            'paid and the transaction each corresponds to. Empty means nothing has '
+            'been paid yet for this period.'
+        ),
+    )
+    next_expected_match: Optional[date] = Field(None, description='Next date a payment is expected')
+    next_expected_match_diff: Optional[str] = Field(
+        None,
+        description="Firefly III's own wording for how overdue or upcoming the bill is",
+        examples=['Expected 3 weeks ago'],
+    )
+    notes: Optional[str] = Field(None, description='Optional notes about this bill')
+
+    @classmethod
+    def from_bill_read(cls, bill_read: 'BillRead') -> 'Bill':
+        """Create a Bill instance from a Firefly BillRead object."""
+        attrs = bill_read.attributes
+
+        def _num(value: object) -> Optional[float]:
+            return None if value is None else float(value)
+
+        def _dates(values: object) -> List[date]:
+            if not values:
+                return []
+            out: List[date] = []
+            for value in values:
+                if isinstance(value, datetime):
+                    out.append(value.date())
+                elif isinstance(value, date):
+                    out.append(value)
+                else:
+                    out.append(datetime.fromisoformat(str(value)).date())
+            return out
+
+        def _payments(values: object) -> List[BillPayment]:
+            if not values:
+                return []
+            return [
+                BillPayment(
+                    paid_on=paid.date.date() if paid.date else None,
+                    amount=_num(paid.amount),
+                    transaction_group_id=paid.transaction_group_id,
+                )
+                for paid in values
+            ]
+
+        next_match = attrs.next_expected_match
+        if isinstance(next_match, datetime):
+            next_match = next_match.date()
+
+        return cls(
+            id=bill_read.id,
+            name=attrs.name,
+            amount_min=_num(attrs.amount_min),
+            amount_max=_num(attrs.amount_max),
+            amount_avg=_num(attrs.amount_avg),
+            currency_code=attrs.currency_code,
+            repeat_freq=attrs.repeat_freq.value if attrs.repeat_freq else None,
+            skip=attrs.skip,
+            active=attrs.active,
+            expected_dates=_dates(attrs.pay_dates),
+            paid=_payments(attrs.paid_dates),
+            next_expected_match=next_match,
+            next_expected_match_diff=attrs.next_expected_match_diff,
+            notes=attrs.notes,
+        )
+
+
+class ListBillsRequest(BaseModel):
+    """Request model for listing bills over a period."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    start_date: date = Field(
+        ...,
+        description=(
+            'Start of the period (YYYY-MM-DD). Required: Firefly III only computes '
+            'expected and paid dates inside a requested range, and answers with empty '
+            'lists when none is given.'
+        ),
+    )
+    end_date: date = Field(..., description='End of the period (YYYY-MM-DD)')
+
+
+class GetBillRequest(BaseModel):
+    """Request model for retrieving a single bill over a period."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    bill_id: str = Field(..., description='Unique identifier of the bill')
+    start_date: date = Field(
+        ...,
+        description=(
+            'Start of the period (YYYY-MM-DD). Required for the same reason as in '
+            'list_bills: without it, expected and paid dates come back empty.'
+        ),
+    )
+    end_date: date = Field(..., description='End of the period (YYYY-MM-DD)')
+
+
+class CreateBillRequest(BaseModel):
+    """Request model for creating a bill."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    name: str = Field(..., description='Name of the recurring payment', examples=['Mortgage'])
+    amount_min: float = Field(
+        ...,
+        description='Lower bound of the expected amount. Give a range: a utility bill '
+        'is never exactly the same twice, and a too-narrow range stops matching.',
+        examples=[640.0],
+    )
+    amount_max: float = Field(
+        ..., description='Upper bound of the expected amount', examples=[660.0]
+    )
+    date: date_type = Field(..., description='Date of the first expected payment (YYYY-MM-DD)')
+    repeat_freq: Literal['weekly', 'monthly', 'quarterly', 'half-year', 'yearly'] = Field(
+        'monthly', description='How often the payment repeats'
+    )
+    skip: int = Field(
+        0,
+        ge=0,
+        description='Periods to skip between payments; 0 means every period, '
+        '1 means every other one',
+    )
+    currency_code: Optional[str] = Field(
+        None, description="Currency code; defaults to the administration's currency"
+    )
+    end_date: Optional[date_type] = Field(
+        None, description='Date after which the payment is no longer expected'
+    )
+    active: bool = Field(True, description='Whether the bill is expected from now on')
+    notes: Optional[str] = Field(None, description='Optional notes about this bill')
 
 
 class PiggyBank(BaseModel):

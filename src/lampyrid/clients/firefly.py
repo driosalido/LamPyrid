@@ -14,6 +14,9 @@ from ..models.firefly_models import (
     AccountStore,
     AccountTypeFilter,
     AvailableBudgetArray,
+    BillArray,
+    BillSingle,
+    BillStore,
     BudgetArray,
     BudgetLimitArray,
     BudgetLimitSingle,
@@ -570,6 +573,46 @@ class FireflyClient:
     # =========================================================================
     # Rule Management Methods
     # =========================================================================
+
+    async def get_bills(
+        self, page: int = 1, start_date: Optional[date] = None, end_date: Optional[date] = None
+    ) -> BillArray:
+        """List bills with pagination.
+
+        Firefly III computes each bill's expected and paid dates only for the
+        requested range; without one it returns empty lists rather than an error.
+        """
+        params: Dict[str, Any] = {'page': page}
+        if start_date:
+            params['start'] = start_date.strftime('%Y-%m-%d')
+        if end_date:
+            params['end'] = end_date.strftime('%Y-%m-%d')
+        r = await self._client.get('bills', params=params)
+        self._handle_api_error(r)
+        r.raise_for_status()
+        return BillArray.model_validate(r.json())
+
+    async def get_bill(
+        self, bill_id: str, start_date: Optional[date] = None, end_date: Optional[date] = None
+    ) -> BillSingle:
+        """Get a single bill by ID, optionally scoped to a period."""
+        params: Dict[str, Any] = {}
+        if start_date:
+            params['start'] = start_date.strftime('%Y-%m-%d')
+        if end_date:
+            params['end'] = end_date.strftime('%Y-%m-%d')
+        r = await self._client.get(f'bills/{bill_id}', params=params)
+        self._handle_api_error(r)
+        r.raise_for_status()
+        return BillSingle.model_validate(r.json())
+
+    async def create_bill(self, bill_store: BillStore) -> BillSingle:
+        """Create a new bill."""
+        payload = self._serialize_model(bill_store, exclude_unset=True)
+        r = await self._client.post('bills', json=payload)
+        self._handle_api_error(r, payload)
+        r.raise_for_status()
+        return BillSingle.model_validate(r.json())
 
     async def get_piggy_banks(self, page: int = 1) -> PiggyBankArray:
         """List piggy banks with pagination."""
