@@ -2,7 +2,7 @@
 
 from datetime import date, datetime, timezone
 from datetime import date as date_type
-from typing import Any, List, Literal, Optional
+from typing import Annotated, Any, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -1298,7 +1298,12 @@ class FinancialSummary(BaseModel):
 class RuleTriggerSimple(BaseModel):
     """Simplified trigger model for rule display."""
 
-    type: RuleTriggerKeyword = Field(..., description='Type of trigger')
+    # The union is left_to_right so a keyword the generated enum lists still arrives as
+    # an Enum member; raw text is the fallback for a server newer than the published spec.
+    type: Annotated[
+        RuleTriggerKeyword | str,
+        Field(union_mode='left_to_right', description='Type of trigger'),
+    ]
     value: Optional[str] = Field(None, description='Value for the trigger (if applicable)')
     prohibited: bool = Field(
         False,
@@ -1309,7 +1314,11 @@ class RuleTriggerSimple(BaseModel):
 class RuleActionSimple(BaseModel):
     """Simplified action model for rule display."""
 
-    type: RuleActionKeyword = Field(..., description='Type of action')
+    # Same reasoning as RuleTriggerSimple.type above.
+    type: Annotated[
+        RuleActionKeyword | str,
+        Field(union_mode='left_to_right', description='Type of action'),
+    ]
     value: Optional[str] = Field(None, description='Value for the action (if applicable)')
 
 

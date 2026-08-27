@@ -1990,6 +1990,10 @@ class RuleTriggerKeyword(Enum):
     source_account_is = 'source_account_is'
     destination_account_is = 'destination_account_is'
     source_account_starts = 'source_account_starts'
+    # MANUAL FIX: present on a live Firefly III 6.6.6 server but absent from the
+    # published 6.5.5 OpenAPI spec. This enum is a floor, not a ceiling -- the
+    # read models below accept unlisted keywords as plain strings.
+    destination_account_contains = 'destination_account_contains'
 
 
 class RuleTriggerType(Enum):
@@ -3490,7 +3494,8 @@ class RuleAction(BaseModel):
     id: str | None = Field(None, examples=['2'])
     created_at: AwareDatetime | None = Field(None, examples=['2026-03-01T00:00:00+00:00'])
     updated_at: AwareDatetime | None = Field(None, examples=['2026-03-01T00:00:00+00:00'])
-    type: RuleActionKeyword
+    # MANUAL FIX: same reasoning as RuleTrigger.type above.
+    type: Annotated[RuleActionKeyword | str, Field(union_mode='left_to_right')]
     value: str = Field(
         ...,
         description='The accompanying value the action will set, change or update. Can be empty, but for some types this value is mandatory.',
@@ -3545,7 +3550,12 @@ class RuleTrigger(BaseModel):
     id: str | None = Field(None, examples=['2'])
     created_at: AwareDatetime | None = Field(None, examples=['2026-03-01T00:00:00+00:00'])
     updated_at: AwareDatetime | None = Field(None, examples=['2026-03-01T00:00:00+00:00'])
-    type: RuleTriggerKeyword
+    # MANUAL FIX: the server is the authority on what a trigger may be. Rejecting a
+    # keyword it returned made one unknown rule fail the entire listing. The union is
+    # left_to_right on purpose: Pydantic's smart mode would prefer str and stop
+    # handing back enum members for keywords the spec DOES list, changing the type
+    # under every existing consumer. Enum first, raw text only as the fallback.
+    type: Annotated[RuleTriggerKeyword | str, Field(union_mode='left_to_right')]
     value: str = Field(
         ...,
         description='The accompanying value the trigger responds to. This value is often mandatory, but this depends on the trigger.',

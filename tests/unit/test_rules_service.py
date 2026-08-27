@@ -220,6 +220,41 @@ class TestRuleService:
         assert result[0].title == 'Description Trigger'
 
     @pytest.mark.asyncio
+    async def test_search_rules_matches_a_trigger_type_the_enum_does_not_know(
+        self, service, mock_client
+    ):
+        """Filtering by trigger type must work on keywords parsed as plain strings.
+
+        A Firefly III server newer than the published spec returns trigger types the
+        generated enum has never seen, so RuleTrigger.type arrives as raw text. The
+        filter has to treat it exactly like an enum member.
+        """
+        rule = _make_rule_read('7', 'Mercadona')
+        rule.attributes.triggers[0].type = 'destination_account_contains'
+        other = _make_rule_read('8', 'Amount Trigger', trigger_type='amount_more')
+        mock_client.get_rules.return_value = _make_rule_array([rule, other])
+
+        result = await service.search_rules(SearchRulesRequest(trigger_type='destination_account'))
+
+        assert len(result) == 1
+        assert result[0].title == 'Mercadona'
+
+    @pytest.mark.asyncio
+    async def test_search_rules_matches_an_action_type_the_enum_does_not_know(
+        self, service, mock_client
+    ):
+        """Same for actions: an unlisted action keyword still filters."""
+        rule = _make_rule_read('9', 'Future Action')
+        rule.attributes.actions[0].type = 'some_future_firefly_action'
+        other = _make_rule_read('10', 'Set Category Rule', action_type='set_category')
+        mock_client.get_rules.return_value = _make_rule_array([rule, other])
+
+        result = await service.search_rules(SearchRulesRequest(action_type='some_future'))
+
+        assert len(result) == 1
+        assert result[0].title == 'Future Action'
+
+    @pytest.mark.asyncio
     async def test_search_rules_by_action_type(self, service, mock_client):
         """Test searching rules by action type keyword."""
         rule1 = _make_rule_read(

@@ -5,6 +5,7 @@ operations between the MCP tools and the Firefly III client.
 """
 
 import re
+from enum import Enum
 from typing import List, Optional
 
 from pydantic import ValidationError
@@ -32,6 +33,16 @@ from ..models.lampyrid_models import (
     Transaction,
     UpdateRuleRequest,
 )
+
+
+def _keyword_value(keyword) -> str:
+    """Return a rule keyword as text, enum or not.
+
+    Read models accept keywords the generated enums do not list, so a trigger or
+    action type arrives either as an Enum member or as the raw string the server
+    sent. Both must filter identically.
+    """
+    return keyword.value if isinstance(keyword, Enum) else str(keyword)
 
 
 class RuleService:
@@ -109,7 +120,7 @@ class RuleService:
 
             # Filter by trigger type keyword if specified
             if req.trigger_type:
-                trigger_keywords = [t.type.value for t in rule_attrs.triggers]
+                trigger_keywords = [_keyword_value(t.type) for t in rule_attrs.triggers]
                 if not any(req.trigger_type.lower() in kw.lower() for kw in trigger_keywords):
                     continue
 
@@ -121,7 +132,7 @@ class RuleService:
 
             # Filter by action type keyword if specified
             if req.action_type:
-                action_keywords = [a.type.value for a in rule_attrs.actions]
+                action_keywords = [_keyword_value(a.type) for a in rule_attrs.actions]
                 if not any(req.action_type.lower() in kw.lower() for kw in action_keywords):
                     continue
 

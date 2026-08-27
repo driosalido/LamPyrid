@@ -271,6 +271,22 @@ class TestUpdateSchemaScript:
         'from pydantic import AnyUrl, AwareDatetime, BaseModel, EmailStr, Field, RootModel\n\n\n'
         'class ArrayEntryWithCurrencyAndSum(BaseModel):\n'
         "    currency_id: str | None = Field(None, examples=['5'])\n"
+        '\n\n'
+        'class RuleTriggerKeyword(Enum):\n'
+        "    source_account_starts = 'source_account_starts'\n"
+        '\n\n'
+        'class RuleTriggerType(Enum):\n'
+        "    store_journal = 'store-journal'\n"
+        '\n\n'
+        'class RuleAction(BaseModel):\n'
+        '    updated_at: AwareDatetime | None = Field('
+        "None, examples=['2026-03-01T00:00:00+00:00'])\n"
+        '    type: RuleActionKeyword\n'
+        '\n\n'
+        'class RuleTrigger(BaseModel):\n'
+        '    updated_at: AwareDatetime | None = Field('
+        "None, examples=['2026-03-01T00:00:00+00:00'])\n"
+        '    type: RuleTriggerKeyword\n'
     )
 
     def _stub_models_file(self, tmp_path, monkeypatch, content):
@@ -300,6 +316,26 @@ class TestUpdateSchemaScript:
 
         assert update_schema.apply_manual_fixes() is False
         assert models_path.read_text() == patched
+
+    def test_apply_manual_fixes_applies_every_pending_fix(self, tmp_path, monkeypatch):
+        """A file carrying one fix still receives the others.
+
+        Regression guard: idempotency used to be decided by a single marker, so
+        adding a second fix would have been skipped silently on any file that
+        already carried the first one.
+        """
+        models_path = self._stub_models_file(tmp_path, monkeypatch, self._GENERATED_STUB)
+        update_schema.apply_manual_fixes()
+        fully_patched = models_path.read_text()
+
+        # Undo exactly one fix, leaving the others in place.
+        anchor, replacement, _marker = update_schema._MANUAL_FIXES[-1]
+        partially_patched = fully_patched.replace(replacement, anchor, 1)
+        assert partially_patched != fully_patched, 'the last fix was not undone'
+        models_path.write_text(partially_patched)
+
+        assert update_schema.apply_manual_fixes() is True
+        assert models_path.read_text() == fully_patched
 
     def test_apply_manual_fixes_missing_anchor_raises(self, tmp_path, monkeypatch):
         """A drifted generated file (anchor missing) fails loudly."""

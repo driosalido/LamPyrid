@@ -3,7 +3,13 @@
 import pytest
 from pydantic import ValidationError
 
-from lampyrid.models.firefly_models import TransactionTypeProperty
+from lampyrid.models.firefly_models import (
+    RuleAction,
+    RuleActionKeyword,
+    RuleTrigger,
+    RuleTriggerKeyword,
+    TransactionTypeProperty,
+)
 from lampyrid.models.lampyrid_models import (
     CreateBudgetRequest,
     CreateBulkTransactionsRequest,
@@ -217,3 +223,38 @@ class TestCreateBudgetRequest:
         assert request.auto_budget_type == 'none'
         assert request.auto_budget_amount is None
         assert request.auto_budget_period is None
+
+
+@pytest.mark.unit
+class TestRuleKeywordTolerance:
+    """The read path must survive keywords the published spec does not list.
+
+    Firefly III's published OpenAPI lags its releases (6.5.5 spec, 6.6.6 server),
+    so the server legitimately returns trigger types the generated enum has never
+    heard of. Rejecting them made one unknown rule take down the whole listing.
+    """
+
+    def test_known_trigger_still_parses_as_enum(self):
+        """A keyword the spec lists still comes back as an Enum member."""
+        trigger = RuleTrigger(type='description_contains', value='MERCADONA')
+        assert trigger.type is RuleTriggerKeyword.description_contains
+
+    def test_destination_account_contains_is_a_known_trigger(self):
+        """Verified against a live Firefly III 6.6.6: 62 of the operator's triggers."""
+        trigger = RuleTrigger(type='destination_account_contains', value='MERCADONA')
+        assert trigger.type is RuleTriggerKeyword.destination_account_contains
+
+    def test_unknown_trigger_survives_as_plain_text(self):
+        """A keyword the spec does not list comes back as raw text, not an error."""
+        trigger = RuleTrigger(type='some_future_firefly_trigger', value='x')
+        assert trigger.type == 'some_future_firefly_trigger'
+
+    def test_unknown_action_survives_as_plain_text(self):
+        """Same tolerance on the action side."""
+        action = RuleAction(type='some_future_firefly_action', value='x')
+        assert action.type == 'some_future_firefly_action'
+
+    def test_known_action_still_parses_as_enum(self):
+        """A listed action keyword still comes back as an Enum member."""
+        action = RuleAction(type='set_category', value='Alimentación')
+        assert action.type is RuleActionKeyword.set_category

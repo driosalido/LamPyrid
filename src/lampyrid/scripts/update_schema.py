@@ -160,15 +160,26 @@ def update_pyproject_toml(old_version: str | None, new_version: str) -> bool:
 
 
 # Manual patches re-applied to the generated models file after every regeneration.
-# Each entry is (anchor, replacement): ``anchor`` is the exact generated snippet that
-# must be present, ``replacement`` is what it becomes. If an anchor is missing,
-# datamodel-codegen's output has drifted and apply_manual_fixes() fails loudly rather
-# than silently dropping a workaround for a known Firefly III API bug.
-_MANUAL_FIXES: list[tuple[str, str]] = [
+# Each entry is (anchor, replacement, marker):
+#   anchor      the exact generated snippet that must be present before patching
+#   replacement what it becomes
+#   marker      a short, format-insensitive string proving the fix is already in
+#
+# The marker exists because ``replacement`` is not a reliable idempotency test: once
+# written, the file goes through the formatter and gets hand-tidied, so the text that
+# ends up on disk drifts from the literal stored here while the fix is very much
+# present. Testing for the marker survives that; testing for the replacement would
+# re-raise on an already-patched file.
+#
+# If a marker is absent and its anchor is missing too, datamodel-codegen's output has
+# drifted and apply_manual_fixes() fails loudly rather than silently dropping a
+# workaround for a known Firefly III API bug.
+_MANUAL_FIXES: list[tuple[str, str, str]] = [
     # Issue #43: import the symbols the coercion validator needs and define it.
     (
         'from typing import Any\n',
         'from typing import Annotated, Any\n',
+        'from typing import Annotated, Any',
     ),
     (
         'from pydantic import AnyUrl, AwareDatetime, BaseModel, EmailStr, Field, RootModel\n',
@@ -188,6 +199,7 @@ _MANUAL_FIXES: list[tuple[str, str]] = [
         '    if v is None:\n'
         '        return None\n'
         '    return str(v)\n',
+        '_coerce_to_str',
     ),
     # Issue #43: wrap ArrayEntryWithCurrencyAndSum.currency_id with the coercing validator.
     (
@@ -198,11 +210,49 @@ _MANUAL_FIXES: list[tuple[str, str]] = [
         '    currency_id: Annotated[str | None, BeforeValidator(_coerce_to_str)] = Field(\n'
         "        None, examples=['5']\n"
         '    )\n',
+        'BeforeValidator(_coerce_to_str)',
+    ),
+    # Firefly III 6.6.x accepts rule triggers the published 6.5.5 spec does not list.
+    (
+        "    source_account_starts = 'source_account_starts'\n\n\nclass RuleTriggerType(Enum):\n",
+        "    source_account_starts = 'source_account_starts'\n"
+        '    # MANUAL FIX: present on a live Firefly III 6.6.6 server but absent from the\n'
+        '    # published 6.5.5 OpenAPI spec. This enum is a floor, not a ceiling -- the\n'
+        '    # read models below accept unlisted keywords as plain strings.\n'
+        "    destination_account_contains = 'destination_account_contains'\n"
+        '\n'
+        '\n'
+        'class RuleTriggerType(Enum):\n',
+        "destination_account_contains = 'destination_account_contains'",
+    ),
+    # Read path: an unknown keyword must not take down the whole rule listing. The anchors
+    # include the preceding updated_at line on purpose -- only the read models carry it, so
+    # RuleTriggerStore and RuleTriggerUpdate stay strict on the write path.
+    (
+        '    updated_at: AwareDatetime | None = Field('
+        "None, examples=['2026-03-01T00:00:00+00:00'])\n"
+        '    type: RuleTriggerKeyword\n',
+        '    updated_at: AwareDatetime | None = Field('
+        "None, examples=['2026-03-01T00:00:00+00:00'])\n"
+        '    # MANUAL FIX: the server is the authority on what a trigger may be. Rejecting a\n'
+        '    # keyword it returned made one unknown rule fail the entire listing. The union is\n'
+        "    # left_to_right on purpose: Pydantic's smart mode would prefer str and stop\n"
+        '    # handing back enum members for keywords the spec DOES list, changing the type\n'
+        '    # under every existing consumer. Enum first, raw text only as the fallback.\n'
+        "    type: Annotated[RuleTriggerKeyword | str, Field(union_mode='left_to_right')]\n",
+        'RuleTriggerKeyword | str',
+    ),
+    (
+        '    updated_at: AwareDatetime | None = Field('
+        "None, examples=['2026-03-01T00:00:00+00:00'])\n"
+        '    type: RuleActionKeyword\n',
+        '    updated_at: AwareDatetime | None = Field('
+        "None, examples=['2026-03-01T00:00:00+00:00'])\n"
+        '    # MANUAL FIX: same reasoning as RuleTrigger.type above.\n'
+        "    type: Annotated[RuleActionKeyword | str, Field(union_mode='left_to_right')]\n",
+        'RuleActionKeyword | str',
     ),
 ]
-
-# Marker proving the patches are present, used as the idempotency guard.
-_MANUAL_FIX_MARKER = '_coerce_to_str'
 
 
 def apply_manual_fixes() -> bool:
@@ -217,8 +267,12 @@ def apply_manual_fixes() -> bool:
       (ArrayEntryWithCurrencyAndSum) arrays, but the spec types it as a string.
       A ``BeforeValidator`` coerces int -> str so validation does not fail.
 
+    Each fix is applied independently: one already present is skipped, one missing
+    is applied. A fix whose anchor is absent raises, so a drifted generated file
+    fails loudly instead of losing a workaround silently.
+
     Returns:
-        True if the file was patched, False if fixes were already present.
+        True if the file was patched, False if every fix was already present.
 
     Raises:
         FileNotFoundError: if the generated models file does not exist.
@@ -231,18 +285,23 @@ def apply_manual_fixes() -> bool:
         raise FileNotFoundError(f'{MODELS_OUTPUT} not found, cannot apply manual fixes')
 
     content = models_path.read_text()
+    original = content
 
-    # Idempotency guard: if the marker is already present, the file is patched.
-    if _MANUAL_FIX_MARKER in content:
-        return False
-
-    for anchor, replacement in _MANUAL_FIXES:
+    # Idempotency is decided per fix, not by one global marker: a file may legitimately
+    # carry some fixes and not others -- a fix added after the file was last patched --
+    # and a single global marker would skip the missing ones in silence.
+    for anchor, replacement, marker in _MANUAL_FIXES:
+        if marker in content:
+            continue
         if anchor not in content:
             raise RuntimeError(
                 f'Manual fix anchor not found in {MODELS_OUTPUT}; datamodel-codegen '
                 f'output likely changed. Missing anchor:\n{anchor!r}'
             )
         content = content.replace(anchor, replacement, 1)
+
+    if content == original:
+        return False
 
     models_path.write_text(content)
     return True
