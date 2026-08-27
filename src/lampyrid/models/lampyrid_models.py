@@ -1078,11 +1078,15 @@ class GetExpenseInsightRequest(BaseModel):
 
     start_date: date = Field(..., description='Start date for the analysis period (YYYY-MM-DD)')
     end_date: date = Field(..., description='End date for the analysis period (YYYY-MM-DD)')
-    group_by: Optional[Literal['expense_account', 'asset_account', 'budget']] = Field(
+    group_by: Optional[
+        Literal['expense_account', 'asset_account', 'budget', 'category', 'no_category']
+    ] = Field(
         None,
         description=(
             'How to group expenses: expense_account (by vendor/payee), '
-            'asset_account (by source account), budget (by budget category). '
+            'asset_account (by source account), budget (by budget), '
+            'category (by category), no_category (the total carrying no category at all, '
+            'which is how you measure what is still unclassified). '
             'If not specified, returns total only.'
         ),
     )
@@ -1113,13 +1117,16 @@ class GetIncomeInsightRequest(BaseModel):
 
     start_date: date = Field(..., description='Start date for the analysis period (YYYY-MM-DD)')
     end_date: date = Field(..., description='End date for the analysis period (YYYY-MM-DD)')
-    group_by: Optional[Literal['revenue_account', 'asset_account']] = Field(
-        None,
-        description=(
-            'How to group income: revenue_account (by income source), '
-            'asset_account (by receiving account). '
-            'If not specified, returns total only.'
-        ),
+    group_by: Optional[Literal['revenue_account', 'asset_account', 'category', 'no_category']] = (
+        Field(
+            None,
+            description=(
+                'How to group income: revenue_account (by income source), '
+                'asset_account (by receiving account), category (by category), '
+                'no_category (the total carrying no category at all). '
+                'If not specified, returns total only.'
+            ),
+        )
     )
     account_ids: Optional[List[int]] = Field(
         None,

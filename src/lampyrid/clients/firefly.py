@@ -503,6 +503,32 @@ class FireflyClient:
 
     # Income Insight Methods
 
+    async def get_expense_by_category(
+        self,
+        start_date: date,
+        end_date: date,
+        account_ids: Optional[list[int]] = None,
+    ) -> InsightGroup:
+        """Get expenses grouped by category."""
+        params = self._build_insight_params(start_date, end_date, account_ids)
+        r = await self._client.get('insight/expense/category', params=params)
+        self._handle_api_error(r)
+        r.raise_for_status()
+        return InsightGroup.model_validate(r.json())
+
+    async def get_expense_no_category(
+        self,
+        start_date: date,
+        end_date: date,
+        account_ids: Optional[list[int]] = None,
+    ) -> InsightTotal:
+        """Get the expense total that carries no category at all."""
+        params = self._build_insight_params(start_date, end_date, account_ids)
+        r = await self._client.get('insight/expense/no-category', params=params)
+        self._handle_api_error(r)
+        r.raise_for_status()
+        return InsightTotal.model_validate(r.json())
+
     async def get_income_total(
         self,
         start_date: date,
@@ -543,6 +569,32 @@ class FireflyClient:
         return InsightGroup.model_validate(r.json())
 
     # Transfer Insight Methods
+
+    async def get_income_by_category(
+        self,
+        start_date: date,
+        end_date: date,
+        account_ids: Optional[list[int]] = None,
+    ) -> InsightGroup:
+        """Get income grouped by category."""
+        params = self._build_insight_params(start_date, end_date, account_ids)
+        r = await self._client.get('insight/income/category', params=params)
+        self._handle_api_error(r)
+        r.raise_for_status()
+        return InsightGroup.model_validate(r.json())
+
+    async def get_income_no_category(
+        self,
+        start_date: date,
+        end_date: date,
+        account_ids: Optional[list[int]] = None,
+    ) -> InsightTotal:
+        """Get the income total that carries no category at all."""
+        params = self._build_insight_params(start_date, end_date, account_ids)
+        r = await self._client.get('insight/income/no-category', params=params)
+        self._handle_api_error(r)
+        r.raise_for_status()
+        return InsightTotal.model_validate(r.json())
 
     async def get_transfer_total(
         self,

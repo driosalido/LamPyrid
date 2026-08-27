@@ -43,14 +43,19 @@ def create_insights_server(client: FireflyClient) -> FastMCP:
         """Analyze expenses for a time period with optional grouping.
 
         Get total expenses or break them down by expense account (vendor/payee),
-        asset account (source), or budget. When grouping by budget, optionally
-        includes unbudgeted expenses as a separate entry.
+        asset account (source), budget, or category. When grouping by budget,
+        optionally includes unbudgeted expenses as a separate entry.
+
+        Grouping by ``no_category`` returns the total that carries no category at
+        all, which is how you measure what is still unclassified -- the answer is
+        a number to drive to zero, not a list.
 
         Use cases:
         - See total spending for a month
         - Identify top expense categories/vendors
         - Track which accounts have the most outflow
         - Analyze budget utilization vs unbudgeted spending
+        - Measure how much spending is still uncategorised
         """
         return await insight_service.get_expense_insight(req)
 
@@ -68,6 +73,10 @@ def create_insights_server(client: FireflyClient) -> FastMCP:
         - See total income for a month
         - Identify income sources
         - Track which accounts receive the most income
+
+        Grouping by ``category`` breaks income down by category, and by
+        ``no_category`` returns the total that carries none -- the same measure of
+        what is still unclassified, on the income side.
         """
         return await insight_service.get_income_insight(req)
 

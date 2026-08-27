@@ -121,6 +121,18 @@ class InsightService:
             )
             entries = self._entries_from_insight_group(insight)
 
+        elif group_by == 'category':
+            insight = await self._client.get_expense_by_category(
+                req.start_date, req.end_date, req.account_ids
+            )
+            entries = self._entries_from_insight_group(insight)
+
+        elif group_by == 'no_category':
+            insight = await self._client.get_expense_no_category(
+                req.start_date, req.end_date, req.account_ids
+            )
+            entries = self._entries_from_insight_total(insight, name='(no category)')
+
         elif group_by == 'budget':
             # Get expenses by budget
             insight = await self._client.get_expense_by_budget(
@@ -180,6 +192,18 @@ class InsightService:
                 req.start_date, req.end_date, req.account_ids
             )
             entries = self._entries_from_insight_group(insight)
+
+        elif group_by == 'category':
+            insight = await self._client.get_income_by_category(
+                req.start_date, req.end_date, req.account_ids
+            )
+            entries = self._entries_from_insight_group(insight)
+
+        elif group_by == 'no_category':
+            insight = await self._client.get_income_no_category(
+                req.start_date, req.end_date, req.account_ids
+            )
+            entries = self._entries_from_insight_total(insight, name='(no category)')
 
         else:
             # No grouping - return total only
