@@ -1167,6 +1167,18 @@ class GetFinancialSummaryRequest(BaseModel):
     )
 
 
+class CurrencyTotal(BaseModel):
+    """A total for one currency.
+
+    Insight results carry one of these per currency present in the period.
+    Amounts in different currencies are never added together: a single figure
+    mixing them would look plausible and be meaningless.
+    """
+
+    currency_code: str = Field(..., description='Currency of this total', examples=['EUR'])
+    amount: float = Field(..., description='Total for this currency', examples=[250.0])
+
+
 class InsightEntry(BaseModel):
     """Single insight data point representing grouped financial data."""
 
@@ -1208,14 +1220,22 @@ class ExpenseInsightResult(BaseModel):
         ...,
         description='List of expense entries, grouped as requested',
     )
-    total_expenses: float = Field(
+    total_expenses: Optional[float] = Field(
         ...,
         description='Total expenses for the period (as positive number)',
     )
-    currency_code: str = Field(
+    currency_code: Optional[str] = Field(
         ...,
         description='Primary currency code for the totals',
     )
+    totals_by_currency: List[CurrencyTotal] = Field(
+        default_factory=list,
+        description=(
+            'One total per currency present in the period. Always populated; use this '
+            'rather than the scalar total whenever more than one currency is involved.'
+        ),
+    )
+
     start_date: date = Field(..., description='Start of the analysis period')
     end_date: date = Field(..., description='End of the analysis period')
     group_by: Optional[str] = Field(
@@ -1231,14 +1251,22 @@ class IncomeInsightResult(BaseModel):
         ...,
         description='List of income entries, grouped as requested',
     )
-    total_income: float = Field(
+    total_income: Optional[float] = Field(
         ...,
         description='Total income for the period (as positive number)',
     )
-    currency_code: str = Field(
+    currency_code: Optional[str] = Field(
         ...,
         description='Primary currency code for the totals',
     )
+    totals_by_currency: List[CurrencyTotal] = Field(
+        default_factory=list,
+        description=(
+            'One total per currency present in the period. Always populated; use this '
+            'rather than the scalar total whenever more than one currency is involved.'
+        ),
+    )
+
     start_date: date = Field(..., description='Start of the analysis period')
     end_date: date = Field(..., description='End of the analysis period')
     group_by: Optional[str] = Field(
@@ -1254,14 +1282,22 @@ class TransferInsightResult(BaseModel):
         ...,
         description='List of transfer entries. When grouped by account, includes in/out breakdown.',
     )
-    total_transfers: float = Field(
+    total_transfers: Optional[float] = Field(
         ...,
         description='Total transfer amount for the period',
     )
-    currency_code: str = Field(
+    currency_code: Optional[str] = Field(
         ...,
         description='Primary currency code for the totals',
     )
+    totals_by_currency: List[CurrencyTotal] = Field(
+        default_factory=list,
+        description=(
+            'One total per currency present in the period. Always populated; use this '
+            'rather than the scalar total whenever more than one currency is involved.'
+        ),
+    )
+
     start_date: date = Field(..., description='Start of the analysis period')
     end_date: date = Field(..., description='End of the analysis period')
     group_by: Optional[str] = Field(

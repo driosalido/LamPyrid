@@ -5,6 +5,7 @@ operations between the MCP tools and the Firefly III client.
 """
 
 import asyncio
+from typing import Optional
 
 from ..clients.firefly import FireflyClient
 from ..models.firefly_models import (
@@ -13,6 +14,7 @@ from ..models.firefly_models import (
     InsightTransfer,
 )
 from ..models.lampyrid_models import (
+    CurrencyTotal,
     ExpenseInsightResult,
     FinancialSummary,
     GetExpenseInsightRequest,
@@ -86,15 +88,43 @@ class InsightService:
             )
         return entries
 
-    def _get_total_and_currency(
+    def _totals(
         self, entries: list[InsightEntry] | list[TransferInsightEntry]
-    ) -> tuple[float, str]:
-        """Calculate total amount and get primary currency from entries."""
-        if not entries:
-            return 0.0, 'USD'
-        total = sum(e.amount for e in entries)
-        currency = entries[0].currency_code if entries else 'USD'
-        return total, currency
+    ) -> tuple[Optional[float], Optional[str], list[CurrencyTotal]]:
+        """Total the entries per currency.
+
+        Firefly III converts to the primary currency for /total and the grouped
+        endpoints, but /no-category answers one unconverted row per currency. So
+        entries can span currencies, and adding them would produce a figure that
+        looks plausible and means nothing.
+
+        Returns the scalar total and its currency only when a single currency is
+        involved; otherwise both are None and only the per-currency breakdown is
+        offered, so a caller cannot read a wrong number by accident.
+
+        Args:
+            entries: Insight entries, possibly in several currencies.
+
+        Returns:
+            (total, currency, totals_by_currency)
+
+        """
+        per_currency: dict[str, float] = {}
+        for entry in entries:
+            per_currency[entry.currency_code] = (
+                per_currency.get(entry.currency_code, 0.0) + entry.amount
+            )
+
+        totals = [
+            CurrencyTotal(currency_code=code, amount=amount)
+            for code, amount in per_currency.items()
+        ]
+
+        if len(totals) == 1:
+            return totals[0].amount, totals[0].currency_code, totals
+        if not totals:
+            return 0.0, None, totals
+        return None, None, totals
 
     async def get_expense_insight(self, req: GetExpenseInsightRequest) -> ExpenseInsightResult:
         """Get expense insights with optional grouping.
@@ -157,12 +187,13 @@ class InsightService:
             )
             entries = self._entries_from_insight_total(insight, name='Total Expenses')
 
-        total, currency = self._get_total_and_currency(entries)
+        total, currency, totals_by_currency = self._totals(entries)
 
         return ExpenseInsightResult(
             entries=entries,
             total_expenses=total,
             currency_code=currency,
+            totals_by_currency=totals_by_currency,
             start_date=req.start_date,
             end_date=req.end_date,
             group_by=group_by,
@@ -212,12 +243,13 @@ class InsightService:
             )
             entries = self._entries_from_insight_total(insight, name='Total Income')
 
-        total, currency = self._get_total_and_currency(entries)
+        total, currency, totals_by_currency = self._totals(entries)
 
         return IncomeInsightResult(
             entries=entries,
             total_income=total,
             currency_code=currency,
+            totals_by_currency=totals_by_currency,
             start_date=req.start_date,
             end_date=req.end_date,
             group_by=group_by,
@@ -248,12 +280,13 @@ class InsightService:
             )
             entries = self._entries_from_insight_total(insight, name='Total Transfers')
 
-        total, currency = self._get_total_and_currency(entries)
+        total, currency, totals_by_currency = self._totals(entries)
 
         return TransferInsightResult(
             entries=entries,
             total_transfers=total,
             currency_code=currency,
+            totals_by_currency=totals_by_currency,
             start_date=req.start_date,
             end_date=req.end_date,
             group_by=group_by,
