@@ -132,6 +132,28 @@ def _empty_transaction_array() -> TransactionArray:
     )
 
 
+def _accounts_by_type(**by_type: list) -> object:
+    """Answer list_accounts per requested type, as Firefly III does.
+
+    The default account filter spans asset, liability and cash, so a test that
+    stubs a single return value would feed the same accounts three times.
+    """
+
+    def side_effect(page: int, type):  # noqa: A002 - mirrors the client signature
+        return _asset_account_array(*by_type.get(type.value, []))
+
+    return side_effect
+
+
+def _make_own_account(account_id: str, name: str) -> AccountRead:
+    """Build a minimal AccountRead for account-resolution tests."""
+    return AccountRead(
+        type='accounts',
+        id=account_id,
+        attributes=AccountProperties(name=name, type=ShortAccountTypeProperty.asset),
+    )
+
+
 def _make_asset_account(account_id: str, name: str) -> AccountRead:
     """Build a minimal asset AccountRead for account-resolution tests."""
     return AccountRead(
@@ -448,8 +470,8 @@ class TestRuleService:
         """Test the test_rule method (preview mode)."""
         rule_single = RuleSingle(data=_make_rule_read('42', 'Test Rule'))
         mock_client.get_rule.return_value = rule_single
-        mock_client.list_accounts.return_value = _asset_account_array(
-            _make_asset_account('4', 'Test Checking')
+        mock_client.list_accounts.side_effect = _accounts_by_type(
+            asset=[_make_asset_account('4', 'Test Checking')]
         )
 
         # Mock empty transaction array
@@ -486,16 +508,18 @@ class TestRuleService:
         mock_client.test_rule.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_test_rule_defaults_to_every_asset_account(self, service, mock_client):
+    async def test_test_rule_defaults_to_every_owned_account(self, service, mock_client):
         """Firefly III returns zero matches when accounts[] is absent.
 
         An omitted account_ids must therefore be resolved to every asset
         account, otherwise the preview silently reports "nothing matches".
         """
         mock_client.get_rule.return_value = RuleSingle(data=_make_rule_read('42', 'Test Rule'))
-        mock_client.list_accounts.return_value = _asset_account_array(
-            _make_asset_account('4', 'Test Checking'),
-            _make_asset_account('6', 'Test Savings'),
+        mock_client.list_accounts.side_effect = _accounts_by_type(
+            asset=[
+                _make_asset_account('4', 'Test Checking'),
+                _make_asset_account('6', 'Test Savings'),
+            ]
         )
         mock_client.test_rule.return_value = _empty_transaction_array()
 
@@ -506,7 +530,11 @@ class TestRuleService:
         )
         await service.test_rule(req)
 
-        mock_client.list_accounts.assert_awaited_once_with(page=1, type=AccountTypeFilter.asset)
+        assert [c.kwargs['type'] for c in mock_client.list_accounts.await_args_list] == [
+            AccountTypeFilter.asset,
+            AccountTypeFilter.liabilities,
+            AccountTypeFilter.cash,
+        ]
         mock_client.test_rule.assert_awaited_once_with(
             '42', date(2024, 1, 1), date(2024, 12, 31), ['4', '6']
         )
@@ -532,6 +560,8 @@ class TestRuleService:
                 total_pages=2,
                 total=2,
             ),
+            _asset_account_array(),  # liabilities: ninguna
+            _asset_account_array(),  # cash: ninguna
         ]
         mock_client.test_rule.return_value = _empty_transaction_array()
 
@@ -545,6 +575,8 @@ class TestRuleService:
         assert mock_client.list_accounts.await_args_list == [
             call(page=1, type=AccountTypeFilter.asset),
             call(page=2, type=AccountTypeFilter.asset),
+            call(page=1, type=AccountTypeFilter.liabilities),
+            call(page=1, type=AccountTypeFilter.cash),
         ]
         mock_client.test_rule.assert_awaited_once_with(
             '42', date(2024, 1, 1), date(2024, 12, 31), ['4', '6']
@@ -567,6 +599,8 @@ class TestRuleService:
                 total_pages=2,
                 total=2,
             ),
+            _asset_account_array(),  # liabilities: ninguna
+            _asset_account_array(),  # cash: ninguna
         ]
         mock_client.trigger_rule.return_value = True
 
@@ -581,6 +615,37 @@ class TestRuleService:
         mock_client.trigger_rule.assert_awaited_once_with(
             '42', date(2024, 1, 1), date(2024, 12, 31), ['4', '6']
         )
+
+    @pytest.mark.asyncio
+    async def test_test_rule_covers_liabilities_and_cash_too(self, service, mock_client):
+        """The default filter must span every account the user owns, not just assets.
+
+        A credit card modelled as a liability is where card purchases originate,
+        so resolving to asset accounts alone silently drops them from previews and
+        from executions -- the same class of omission the filter exists to prevent.
+        """
+        mock_client.get_rule.return_value = RuleSingle(data=_make_rule_read('42', 'Test Rule'))
+
+        def accounts_for(page: int, type: AccountTypeFilter) -> AccountArray:
+            by_type = {
+                AccountTypeFilter.asset: [_make_own_account('4', 'Test Checking')],
+                AccountTypeFilter.liabilities: [_make_own_account('153', 'Test Credit Card')],
+                AccountTypeFilter.cash: [_make_own_account('9', 'Test Cash')],
+            }
+            return _asset_account_array(*by_type[type])
+
+        mock_client.list_accounts.side_effect = accounts_for
+        mock_client.test_rule.return_value = _empty_transaction_array()
+
+        req = TestRuleRequest(
+            rule_id='42',
+            start_date=date(2024, 1, 1),
+            end_date=date(2024, 12, 31),
+        )
+        await service.test_rule(req)
+
+        _, _, _, account_ids = mock_client.test_rule.await_args.args
+        assert sorted(account_ids) == ['153', '4', '9']
 
     @pytest.mark.asyncio
     async def test_test_rule_keeps_explicit_account_ids(self, service, mock_client):
@@ -618,8 +683,8 @@ class TestRuleService:
         """Test executing a rule with proper confirmation."""
         rule_single = RuleSingle(data=_make_rule_read('42', 'Execute Rule'))
         mock_client.get_rule.return_value = rule_single
-        mock_client.list_accounts.return_value = _asset_account_array(
-            _make_asset_account('4', 'Test Checking')
+        mock_client.list_accounts.side_effect = _accounts_by_type(
+            asset=[_make_asset_account('4', 'Test Checking')]
         )
         mock_client.trigger_rule.return_value = True
 
@@ -639,7 +704,7 @@ class TestRuleService:
         mock_client.trigger_rule.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_execute_rule_defaults_to_every_asset_account(self, service, mock_client):
+    async def test_execute_rule_defaults_to_every_owned_account(self, service, mock_client):
         """execute_rule must resolve accounts exactly like test_rule.
 
         If the preview and the execution disagree on which accounts they cover,
@@ -647,9 +712,11 @@ class TestRuleService:
         would be followed by an execution that changes transactions.
         """
         mock_client.get_rule.return_value = RuleSingle(data=_make_rule_read('42', 'Execute Rule'))
-        mock_client.list_accounts.return_value = _asset_account_array(
-            _make_asset_account('4', 'Test Checking'),
-            _make_asset_account('6', 'Test Savings'),
+        mock_client.list_accounts.side_effect = _accounts_by_type(
+            asset=[
+                _make_asset_account('4', 'Test Checking'),
+                _make_asset_account('6', 'Test Savings'),
+            ]
         )
         mock_client.trigger_rule.return_value = True
 

@@ -28,6 +28,14 @@ from ..models.lampyrid_models import (
     UpdateRuleRequest,
 )
 
+# The accounts a rule can act on: every account the user owns. Assets alone would
+# drop card purchases, which originate from the liability the card is modelled as.
+_OWN_ACCOUNT_TYPES = (
+    AccountTypeFilter.asset,
+    AccountTypeFilter.liabilities,
+    AccountTypeFilter.cash,
+)
+
 
 class RuleService:
     """Service for managing Firefly III rules.
@@ -192,10 +200,11 @@ class RuleService:
         Firefly III's ``/rules/{id}/test`` and ``/rules/{id}/trigger`` endpoints
         return an empty result set when no ``accounts[]`` filter is supplied --
         with HTTP 200 and no warning. An omitted filter must therefore be
-        expanded to every asset account, which is what the web interface does.
+        expanded to every account the user owns -- asset, liability and cash --
+        which is what the web interface covers.
 
         Args:
-            account_ids: Caller-supplied account IDs, or None to use every asset account.
+            account_ids: Caller-supplied account IDs, or None to use every owned account.
 
         Returns:
             The account IDs to send to Firefly III.
@@ -205,17 +214,16 @@ class RuleService:
             return account_ids
 
         resolved: List[str] = []
-        page = 1
-        while True:
-            account_array = await self._client.list_accounts(
-                page=page, type=AccountTypeFilter.asset
-            )
-            resolved.extend(account.id for account in account_array.data)
-            pagination = account_array.meta.pagination if account_array.meta else None
-            total_pages = pagination.total_pages if pagination else None
-            if not account_array.data or not total_pages or page >= total_pages:
-                break
-            page += 1
+        for account_type in _OWN_ACCOUNT_TYPES:
+            page = 1
+            while True:
+                account_array = await self._client.list_accounts(page=page, type=account_type)
+                resolved.extend(account.id for account in account_array.data)
+                pagination = account_array.meta.pagination if account_array.meta else None
+                total_pages = pagination.total_pages if pagination else None
+                if not account_array.data or not total_pages or page >= total_pages:
+                    break
+                page += 1
         return resolved
 
     async def test_rule(self, req: TestRuleRequest) -> RuleTestResult:
