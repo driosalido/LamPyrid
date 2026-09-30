@@ -72,6 +72,18 @@ class Settings(BaseSettings):
         description='Port to bind the MCP server to (for http/sse transports)',
     )
 
+    # Static Bearer Token (Optional - machine-to-machine auth for http/sse transports)
+    mcp_bearer_token: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        description=(
+            'Shared secret that HTTP clients must send as "Authorization: Bearer <token>". '
+            'Meant for a gateway or another service calling LamPyrid; use Google OAuth '
+            'for interactive clients. Generate with: '
+            'python -c "import secrets; print(secrets.token_urlsafe(32))"'
+        ),
+    )
+
     # Google OAuth Configuration (Optional - all three required together for remote auth)
     google_client_id: Optional[str] = Field(
         default=None, description='Google OAuth 2.0 client ID from Google Cloud Console'
@@ -144,6 +156,12 @@ class Settings(BaseSettings):
                 'All three fields must be provided together: '
                 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and SERVER_BASE_URL. '
                 f'Currently provided: {len(provided)}/3'
+            )
+
+        if self.mcp_bearer_token and provided:
+            raise ValueError(
+                'MCP_BEARER_TOKEN and Google OAuth are mutually exclusive: '
+                'configure one authentication method, not both.'
             )
 
         return self

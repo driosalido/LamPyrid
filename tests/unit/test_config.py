@@ -170,6 +170,29 @@ class TestSettings:
                 google_client_id='client_id',
             )
 
+    def test_mcp_bearer_token_defaults_to_none(self):
+        """Test the static bearer token is off unless configured."""
+        with patch.dict(os.environ, {}, clear=True):
+            settings = Settings(
+                firefly_base_url=HttpUrl('https://firefly.example.com'), firefly_token='test_token'
+            )
+
+            assert settings.mcp_bearer_token is None
+
+    def test_mcp_bearer_token_rejects_google_oauth_alongside(self):
+        """Test the two authentication methods cannot be configured together."""
+        with pytest.raises(ValidationError) as exc_info:
+            Settings(
+                firefly_base_url=HttpUrl('https://firefly.example.com'),
+                firefly_token='test_token',
+                mcp_bearer_token='secret',
+                google_client_id='client_id',
+                google_client_secret='client_secret',
+                server_base_url=HttpUrl('https://server.example.com'),
+            )
+
+        assert 'MCP_BEARER_TOKEN' in str(exc_info.value)
+
     def test_is_token_persistence_enabled_true(self):
         """Test is_token_persistence_enabled returns True when both keys are set."""
         settings = Settings(

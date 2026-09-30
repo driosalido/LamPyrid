@@ -109,7 +109,13 @@ docker compose up -d
 
 ### Authentication (Optional)
 
-Recommended for remote deployments. Currently supports Google OAuth.
+Recommended for remote deployments. Choose one method: a static bearer token for
+machine-to-machine clients (an MCP gateway, another service), or Google OAuth for
+interactive clients. Configuring both is a startup error.
+
+| Variable | Description |
+|----------|-------------|
+| `MCP_BEARER_TOKEN` | Shared secret clients send as `Authorization: Bearer <token>` |
 
 | Variable | Description |
 |----------|-------------|
