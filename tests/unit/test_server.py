@@ -1,8 +1,12 @@
 """Unit tests for server initialization and configuration."""
 
+import asyncio
 from unittest.mock import MagicMock, patch
 
 from cryptography.fernet import Fernet
+from fastmcp import FastMCP
+from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
+from starlette.testclient import TestClient
 
 from lampyrid.server import _create_auth_provider, _initialize_server
 
@@ -14,10 +18,54 @@ class TestServer:
         """Test _create_auth_provider returns None when auth is disabled."""
         with patch('lampyrid.server.settings') as mock_settings:
             mock_settings.is_auth_enabled = False
+            mock_settings.mcp_bearer_token = None
 
             result = _create_auth_provider()
 
             assert result is None
+
+    def test_create_auth_provider_static_bearer_token(self):
+        """Test _create_auth_provider accepts exactly the configured bearer token."""
+        with patch('lampyrid.server.settings') as mock_settings:
+            mock_settings.is_auth_enabled = False
+            mock_settings.mcp_bearer_token = 'secret'
+
+            result = _create_auth_provider()
+
+            assert isinstance(result, StaticTokenVerifier)
+            assert asyncio.run(result.verify_token('secret')) is not None
+            assert asyncio.run(result.verify_token('wrong')) is None
+
+    def test_static_bearer_token_rejects_unauthenticated_http_requests(self):
+        """Test an HTTP request without the bearer token never reaches the tools."""
+        with patch('lampyrid.server.settings') as mock_settings:
+            mock_settings.is_auth_enabled = False
+            mock_settings.mcp_bearer_token = 'secret'
+            server = FastMCP('test', auth=_create_auth_provider())
+
+        body = {
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'initialize',
+            'params': {
+                'protocolVersion': '2025-06-18',
+                'capabilities': {},
+                'clientInfo': {'name': 'test', 'version': '0'},
+            },
+        }
+        headers = {'Accept': 'application/json, text/event-stream'}
+        with TestClient(server.http_app()) as client:
+            anonymous = client.post('/mcp', json=body, headers=headers)
+            wrong = client.post(
+                '/mcp', json=body, headers={**headers, 'Authorization': 'Bearer wrong'}
+            )
+            right = client.post(
+                '/mcp', json=body, headers={**headers, 'Authorization': 'Bearer secret'}
+            )
+
+        assert anonymous.status_code == 401
+        assert wrong.status_code == 401
+        assert right.status_code == 200
 
     def test_create_auth_provider_without_persistence(self):
         """Test _create_auth_provider creates GoogleProvider without persistence."""

@@ -6,6 +6,7 @@ from cryptography.fernet import Fernet
 from fastmcp import FastMCP
 from fastmcp.server.auth.auth import AuthProvider
 from fastmcp.server.auth.providers.google import GoogleProvider
+from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
 from fastmcp.utilities.logging import configure_logging
 from fastmcp.utilities.types import Image
 from key_value.aio.stores.filetree import (
@@ -23,13 +24,14 @@ from .utils import get_assets_path, register_custom_routes
 
 
 def _create_auth_provider() -> Optional[AuthProvider]:
-    """Create Google authentication provider if credentials are configured.
+    """Create the authentication provider for whichever method is configured.
 
-    If token persistence is enabled, initializes encrypted disk storage for OAuth tokens.
-    Otherwise, tokens are stored in memory and lost on server restart.
+    Google OAuth: if token persistence is enabled, initializes encrypted disk storage
+    for OAuth tokens. Otherwise, tokens are stored in memory and lost on server restart.
 
     Returns:
-            GoogleProvider if all required credentials are present, None otherwise
+            GoogleProvider if all Google credentials are present, StaticTokenVerifier if
+            MCP_BEARER_TOKEN is set (the two are mutually exclusive), None otherwise
 
     """
     if settings.is_auth_enabled:
@@ -68,6 +70,10 @@ def _create_auth_provider() -> Optional[AuthProvider]:
             ],
             jwt_signing_key=settings.jwt_signing_key,
             client_storage=client_storage,
+        )
+    if settings.mcp_bearer_token:
+        return StaticTokenVerifier(
+            tokens={settings.mcp_bearer_token: {'client_id': 'bearer-client', 'scopes': []}}
         )
     return None
 
